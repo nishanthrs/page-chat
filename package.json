@@ -5,15 +5,17 @@
   "scripts": {
     "test": "vitest run",
     "e2e": "node tests/e2e/run-e2e.mjs",
-    "build": "zip -r page-chat.xpi manifest.json background.js content.js marked.js purify.min.js sql-wasm.js sql-wasm.wasm icon.svg"
+    "build": "zip -r page-chat.xpi manifest.json background.js content.js sidebar.html sidebar.css sidebar.js marked.js purify.min.js sql-wasm.js sql-wasm.wasm pdf.js pdf.worker.js icon.svg"
   },
   "devDependencies": {
-    "vitest": "^2.1.0",
-    "jsdom": "^25.0.0",
-    "fake-indexeddb": "^6.0.0",
-    "sql.js": "^1.11.0",
-    "marked": "^14.0.0",
     "dompurify": "^3.1.0",
-    "selenium-webdriver": "^4.25.0"
+    "fake-indexeddb": "^6.0.0",
+    "jsdom": "^25.0.0",
+    "marked": "^14.0.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^3.11.174",
+    "selenium-webdriver": "^4.25.0",
+    "sql.js": "^1.11.0",
+    "vitest": "^2.1.0"
   }
 }

@@ -1,0 +1,113 @@
+/* sidebar.css — same look as the injected panel; the sidebar's width is
+   resizable via Firefox's own drag handle, so no grip needed here. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body {
+  display: flex; flex-direction: column;
+  background: #16181d; color: #e8e6e1;
+  font: 13.5px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif;
+}
+header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px; border-bottom: 1px solid #2c2f36; flex: none;
+}
+header .title { font-weight: 600; font-size: 13px; letter-spacing: .02em; }
+header .ctx {
+  font-size: 11px; color: #8a8f99; margin-left: auto;
+  max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+header button {
+  flex: none; background: none; border: none; color: #8a8f99;
+  cursor: pointer; font-size: 15px; padding: 2px 6px; border-radius: 4px;
+}
+header button:hover { color: #e8e6e1; background: #23262d; }
+.keyrow { display: flex; gap: 6px; padding: 10px 14px; border-bottom: 1px solid #2c2f36; }
+.keyrow input {
+  flex: 1; background: #0f1114; border: 1px solid #2c2f36; border-radius: 6px;
+  color: #e8e6e1; padding: 7px 9px; font-size: 12.5px;
+}
+.keyrow button {
+  background: #3a6df0; border: none; border-radius: 6px; color: #fff;
+  padding: 0 12px; cursor: pointer; font-size: 12.5px;
+}
+.msgs { flex: 1; overflow-y: auto; padding: 4px 0 12px; }
+.hint { color: #8a8f99; font-size: 12px; padding: 10px 14px; }
+.msg { padding: 10px 14px; }
+.msg .role {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; margin-bottom: 4px;
+}
+.msg.user { background: #1b1e24; }
+.msg.user .role { color: #6d96ff; }
+.msg.user .body { white-space: pre-wrap; word-wrap: break-word; }
+.msg.bot .role { color: #8a8f99; }
+.msg.err { background: #3a1f22; color: #f1b8bd; font-size: 12px; }
+.body { word-wrap: break-word; overflow-wrap: break-word; }
+.body > * + * { margin-top: 8px; }
+.body h1, .body h2, .body h3, .body h4 {
+  font-size: 13.5px; font-weight: 600; color: #fff; margin-top: 14px;
+}
+.body h1 { font-size: 15px; }
+.body h2 { font-size: 14px; }
+.body ul, .body ol { padding-left: 20px; }
+.body li + li { margin-top: 3px; }
+.body a { color: #6d96ff; }
+.body code {
+  background: #0f1114; border: 1px solid #2c2f36; border-radius: 4px;
+  padding: 1px 5px; font: 12px/1.5 ui-monospace, "SF Mono", Consolas, monospace;
+}
+.body pre {
+  background: #0f1114; border: 1px solid #2c2f36; border-radius: 8px;
+  padding: 10px 12px; overflow-x: auto;
+}
+.body pre code { background: none; border: none; padding: 0; }
+.body blockquote { border-left: 3px solid #3a6df0; padding-left: 10px; color: #b6bac2; }
+.body table { border-collapse: collapse; font-size: 12.5px; display: block; overflow-x: auto; }
+.body th, .body td { border: 1px solid #2c2f36; padding: 5px 9px; text-align: left; }
+.body th { background: #1b1e24; }
+.body hr { border: none; border-top: 1px solid #2c2f36; }
+footer { flex: none; padding: 10px 14px; border-top: 1px solid #2c2f36; display: flex; gap: 8px; }
+footer textarea {
+  flex: 1; resize: none; height: 60px; background: #0f1114;
+  border: 1px solid #2c2f36; border-radius: 8px; color: #e8e6e1;
+  padding: 8px 10px; font: inherit;
+}
+footer textarea:focus, .keyrow input:focus { outline: 1px solid #3a6df0; }
+footer button {
+  flex: none; align-self: flex-end; height: 34px; padding: 0 14px;
+  background: #3a6df0; color: #fff; border: none; border-radius: 8px;
+  cursor: pointer; font-size: 13px;
+}
+footer button:disabled { background: #2c2f36; color: #8a8f99; cursor: default; }
+.cursor::after { content: "▍"; opacity: .7; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.histview {
+  position: absolute; inset: 0; z-index: 2; display: none; flex-direction: column;
+  background: #16181d;
+}
+body { position: relative; }
+.histbar {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  padding: 10px 14px; border-bottom: 1px solid #2c2f36;
+}
+.histbar span { font-weight: 600; font-size: 13px; flex: 1;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.histbar button {
+  flex: none; background: none; border: none; color: #8a8f99;
+  cursor: pointer; font-size: 13px; padding: 2px 6px; border-radius: 4px;
+}
+.histbar button:hover { color: #e8e6e1; background: #23262d; }
+.histbody { flex: 1; overflow-y: auto; }
+.sessitem { padding: 12px 14px; border-bottom: 1px solid #22252b; cursor: pointer; }
+.sessitem:hover { background: #1b1e24; }
+.sessitem .stitle {
+  font-weight: 600; font-size: 13px; margin-bottom: 3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sessitem .smeta { font-size: 11.5px; color: #8a8f99; }
+.histpage { border-bottom: 1px solid #22252b; }
+.histpage .phead { padding: 10px 14px 6px; background: #1b1e24; }
+.histpage .ptitle { font-weight: 600; font-size: 12.5px; }
+.histpage .purl { font-size: 11px; color: #6d96ff; word-break: break-all; text-decoration: none; }
+.histpage .purl:hover { text-decoration: underline; }
+.histpage .pmeta { font-size: 10.5px; color: #8a8f99; margin-top: 2px; }

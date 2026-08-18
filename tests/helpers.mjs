@@ -13,6 +13,7 @@ export const EXT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 export function makeBrowser() {
   const listeners = {
     tabsRemoved: [],
+    tabsUpdated: [],
     connect: [],
     message: [],
     click: [],
@@ -21,7 +22,9 @@ export function makeBrowser() {
   const browser = {
     tabs: {
       onRemoved: { addListener: (f) => listeners.tabsRemoved.push(f) },
+      onUpdated: { addListener: (f) => listeners.tabsUpdated.push(f) },
       executeScript: async () => {},
+      sendMessage: async () => {},
     },
     browserAction: {
       onClicked: { addListener: (f) => listeners.click.push(f) },
@@ -50,11 +53,13 @@ export function makeBrowser() {
 }
 
 // ---- load real background.js with injected globals ------------------------
-export function loadBackground({ browser, initSqlJs, fetch }) {
+export function loadBackground({ browser, initSqlJs, fetch, pdfjsLib }) {
   const code = fs.readFileSync(path.join(EXT_DIR, "background.js"), "utf8");
   // background.js references these as free globals; everything else
   // (indexedDB, crypto, TextDecoder, ReadableStream) comes from globalThis.
-  new Function("browser", "initSqlJs", "fetch", code)(browser, initSqlJs, fetch);
+  new Function("browser", "initSqlJs", "fetch", "pdfjsLib", code)(
+    browser, initSqlJs, fetch, pdfjsLib
+  );
 }
 
 // ---- load real content.js with injected globals ---------------------------

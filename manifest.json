@@ -1,13 +1,14 @@
 {
   "manifest_version": 2,
   "name": "Page Chat",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Chat with the current web page using an LLM via OpenRouter.",
   "permissions": [
     "activeTab",
     "storage",
     "tabs",
-    "https://openrouter.ai/*"
+    "https://openrouter.ai/*",
+    "file:///*"
   ],
   "content_security_policy": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
   "browser_action": {
@@ -17,12 +18,24 @@
     }
   },
   "background": {
-    "scripts": ["sql-wasm.js", "background.js"]
+    "scripts": [
+      "sql-wasm.js",
+      "pdf.js",
+      "background.js"
+    ]
   },
   "browser_specific_settings": {
     "gecko": {
       "id": "page-chat@example.com",
       "strict_min_version": "102.0"
     }
+  },
+  "sidebar_action": {
+    "default_title": "Page Chat",
+    "default_panel": "sidebar.html",
+    "default_icon": {
+      "48": "icon.svg"
+    },
+    "open_at_install": false
   }
 }

@@ -156,6 +156,7 @@ async function flushSession(session) {
 }
 
 browser.tabs.onRemoved.addListener(async (tabId) => {
+  pdfJobs.delete(tabId);
   const session = live.get(tabId);
   live.delete(tabId);
   if (session) {
@@ -168,15 +169,128 @@ browser.tabs.onRemoved.addListener(async (tabId) => {
 });
 
 // ---------------------------------------------------------------------------
-// Toolbar click -> inject panel
+// PDF handling
 // ---------------------------------------------------------------------------
-browser.browserAction.onClicked.addListener(async (tab) => {
+// Firefox's built-in PDF viewer (pdf.js as privileged UI) refuses content
+// script injection, so for PDFs we bypass the viewer entirely: fetch the raw
+// bytes, parse them with pdf.js-as-a-library, and host the chat in the
+// extension sidebar instead of an injected panel.
+
+const MAX_PDF_CHARS = 60000;
+const pdfJobs = new Map(); // tabId -> Promise<context|{error}>
+
+function isPdfUrl(url) {
+  return /\.pdf($|[?#])/i.test(url || "");
+}
+
+function xhrBytes(url, cause) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("GET", url);
+    x.responseType = "arraybuffer";
+    x.onload = () =>
+      x.status === 200 || x.status === 0 // file:// reports status 0
+        ? resolve(x.response)
+        : reject(new Error(`XHR ${x.status}`));
+    x.onerror = () =>
+      reject(
+        new Error(
+          `Could not read PDF${cause ? ` (${cause})` : ""}. ` +
+            (url.startsWith("file:")
+              ? "For local files, make sure the extension has file access."
+              : "")
+        )
+      );
+    x.send();
+  });
+}
+
+async function fetchBytes(url) {
+  // Firefox rejects fetch() for the file: scheme even with host permission,
+  // so local files go straight to XHR (fine in an MV2 persistent background
+  // page). http(s) uses fetch with XHR as a fallback.
+  if (/^file:/i.test(url)) return xhrBytes(url);
   try {
-    await browser.tabs.executeScript(tab.id, { file: "marked.js" });
-    await browser.tabs.executeScript(tab.id, { file: "purify.min.js" });
-    await browser.tabs.executeScript(tab.id, { file: "content.js" });
-  } catch (e) {
-    console.error("Page Chat: cannot inject into this page:", e);
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.arrayBuffer();
+  } catch (fetchErr) {
+    return xhrBytes(url, fetchErr.message);
+  }
+}
+
+async function extractPdfContext(tab) {
+  // In a real browser, run parsing in pdf.js's worker; in test/node
+  // environments without Worker, pdf.js falls back internally.
+  if (typeof Worker !== "undefined") {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = browser.runtime.getURL("pdf.worker.js");
+  }
+  const bytes = await fetchBytes(tab.url);
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+
+  const pages = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const tc = await page.getTextContent();
+    pages.push(tc.items.map((i) => i.str + (i.hasEOL ? "\n" : " ")).join(""));
+  }
+  let text = pages
+    .map((t, i) => `--- Page ${i + 1} ---\n${t.trim()}`)
+    .join("\n\n")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+  const truncated = text.length > MAX_PDF_CHARS;
+  if (truncated) text = text.slice(0, MAX_PDF_CHARS) + "\n\n[... PDF text truncated ...]";
+
+  return {
+    tabId: tab.id,
+    url: tab.url,
+    title: tab.title || decodeURIComponent(tab.url.split("/").pop() || "PDF"),
+    text,
+    numPages: doc.numPages,
+    truncated,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Toolbar click -> inject panel (HTML pages) or open sidebar (PDFs)
+// ---------------------------------------------------------------------------
+browser.browserAction.onClicked.addListener((tab) => {
+  if (isPdfUrl(tab.url)) {
+    // Must be called synchronously inside the user-input handler, before any
+    // await, or Firefox rejects it as not user-initiated.
+    browser.sidebarAction.open();
+    pdfJobs.set(
+      tab.id,
+      extractPdfContext(tab).catch((e) => ({
+        error: String(e),
+        tabId: tab.id,
+        url: tab.url,
+        title: tab.title || "",
+      }))
+    );
+    return;
+  }
+  (async () => {
+    try {
+      await browser.tabs.executeScript(tab.id, { file: "marked.js" });
+      await browser.tabs.executeScript(tab.id, { file: "purify.min.js" });
+      await browser.tabs.executeScript(tab.id, { file: "content.js" });
+    } catch (e) {
+      console.error("Page Chat: cannot inject into this page:", e);
+    }
+  })();
+});
+
+// SPA navigations (history.pushState) don't destroy the content script, so
+// its page snapshot goes stale. tabs.onUpdated fires with a url change for
+// those too; tell the panel so it can re-extract. Tabs without a panel have
+// no listener — the sendMessage rejection is expected and ignored.
+browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.url) {
+    browser.tabs
+      .sendMessage(tabId, { type: "page:navigated", url: changeInfo.url })
+      .catch(() => {});
   }
 });
 
@@ -184,6 +298,18 @@ browser.browserAction.onClicked.addListener(async (tab) => {
 // History queries from the panel UI
 // ---------------------------------------------------------------------------
 browser.runtime.onMessage.addListener(async (msg) => {
+  if (msg.type === "pdf:getContext") {
+    const tabs = await browser.tabs.query({ active: true, windowId: msg.windowId });
+    const tab = tabs[0];
+    if (!tab || !pdfJobs.has(tab.id)) {
+      return {
+        error:
+          "No PDF loaded. Open a PDF tab and click the Page Chat toolbar button.",
+      };
+    }
+    return await pdfJobs.get(tab.id);
+  }
+
   if (msg.type === "history:list") {
     const db = await getDb();
     const rows = db.exec(`
@@ -241,7 +367,9 @@ browser.runtime.onConnect.addListener((port) => {
     if (msg.type !== "chat") return;
 
     const { apiKey, messages, page } = msg;
-    const tabId = port.sender?.tab?.id ?? -1;
+    // Sidebar pages have no sender.tab, so they pass the tab id explicitly.
+    const tabId =
+      (typeof msg.tabId === "number" ? msg.tabId : port.sender?.tab?.id) ?? -1;
     const session = sessionFor(tabId);
     session.lastActive = Date.now();
     const userTurn = messages[messages.length - 1]; // last message is the question

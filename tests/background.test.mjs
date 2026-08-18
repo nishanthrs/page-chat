@@ -5,7 +5,7 @@
 //   4. saved sessions are returned by the history queries (list + detail)
 
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import initSqlJs from "sql.js";
 import {
   makeBrowser,
@@ -158,5 +158,19 @@ describe("background", () => {
     const list = await env2.listeners.message[0]({ type: "history:list" });
     expect(list).toHaveLength(2);
     expect(list.some((s) => s.msg_count === 4)).toBe(true);
+  });
+
+  it("notifies the tab's content script when its url changes", async () => {
+    env.browser.tabs.sendMessage = vi.fn(async () => {});
+    for (const f of env.listeners.tabsUpdated) f(3, { url: "https://x.test/next" });
+    expect(env.browser.tabs.sendMessage).toHaveBeenCalledWith(3, {
+      type: "page:navigated",
+      url: "https://x.test/next",
+    });
+
+    // non-url updates (favicon, status) must not notify
+    env.browser.tabs.sendMessage.mockClear();
+    for (const f of env.listeners.tabsUpdated) f(3, { status: "complete" });
+    expect(env.browser.tabs.sendMessage).not.toHaveBeenCalled();
   });
 });

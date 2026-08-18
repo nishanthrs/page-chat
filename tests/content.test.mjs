@@ -271,4 +271,60 @@ describe("content script", () => {
     expect(pa.querySelector(".msg.user .body").textContent).toBe("Q1");
     expect(pa.querySelector(".msg.bot .body").innerHTML).toContain("<strong>A1</strong>");
   });
+
+  // ---- navigation / re-extraction (must run last: they mutate the page) ----
+  it("re-extracts on the background's navigation notice (SPA pushState)", async () => {
+    window.history.pushState({}, "", "/spa-route");
+    document.title = "SPA Route";
+    document.body.innerHTML = `<p>Fresh SPA content about lock-free queues.</p>`;
+
+    // deliver the background's page:navigated message to the content listener
+    env.listeners.message.forEach((f) =>
+      f({ type: "page:navigated", url: window.location.href })
+    );
+    await tick();
+
+    expect(root.getElementById("ctx").textContent).toBe("SPA Route");
+    expect(root.getElementById("hint").textContent).toMatch(/0 image\(s\), and 0 link\(s\)/);
+    // mid-conversation, so the switch is announced in the transcript
+    const hints = [...root.querySelectorAll(".msgs .hint")].map((h) => h.textContent);
+    expect(hints.some((t) => t.includes("Context switched to: SPA Route"))).toBe(true);
+  });
+
+  it("sends the freshly extracted context after navigation", async () => {
+    root.getElementById("input").value = "What is this page about now?";
+    root.getElementById("send").click();
+    await tick();
+
+    const msg = lastPort.sent[0];
+    expect(msg.page.url).toBe("http://localhost/spa-route");
+    expect(msg.page.title).toBe("SPA Route");
+    const sys = msg.messages[0].content;
+    expect(sys).toContain("lock-free queues");
+    expect(sys).toContain("PAGE URL: http://localhost/spa-route");
+    expect(sys).not.toContain(PAGE_TEXT_MARKER); // old page gone from context
+
+    lastPort.emit({ type: "done" });
+    await tick();
+  });
+
+  it("send-time backstop: re-extracts even when no navigation event arrived", async () => {
+    // navigate again WITHOUT delivering page:navigated
+    window.history.pushState({}, "", "/silent-route");
+    document.title = "Silent Route";
+    document.body.innerHTML = `<p>Deferred destruction amortizes free() latency.</p>`;
+
+    root.getElementById("input").value = "And now?";
+    root.getElementById("send").click();
+    await tick();
+
+    const msg = lastPort.sent[0];
+    expect(msg.page.url).toBe("http://localhost/silent-route");
+    const sys = msg.messages[0].content;
+    expect(sys).toContain("Deferred destruction");
+    expect(sys).not.toContain("lock-free queues");
+
+    lastPort.emit({ type: "done" });
+    await tick();
+  });
 });

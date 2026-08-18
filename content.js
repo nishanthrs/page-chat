@@ -400,15 +400,47 @@
   });
 
   // ---- state ----
-  const page = extractPage();
-  $("ctx").textContent = page.title || page.url;
-  $("hint").textContent =
-    `Loaded ${page.text.length.toLocaleString()} chars of text, ${page.images.length} image(s), and ${page.links.length} link(s) from this page.`;
-
-  const systemPrompt = buildSystemPrompt(page);
+  // page + systemPrompt are refreshed on navigation (SPA routes included),
+  // so questions always run against the page currently on screen.
+  let page = null;
+  let systemPrompt = "";
   const history = [];
   let apiKey = null;
   let streaming = false;
+
+  function refreshContext() {
+    page = extractPage();
+    systemPrompt = buildSystemPrompt(page);
+    $("ctx").textContent = page.title || page.url;
+    $("hint").textContent =
+      `Loaded ${page.text.length.toLocaleString()} chars of text, ${page.images.length} image(s), and ${page.links.length} link(s) from this page.`;
+  }
+
+  function noteContextSwitch() {
+    if (!history.length) return; // mid-conversation only
+    const d = document.createElement("div");
+    d.className = "hint";
+    d.textContent = `Context switched to: ${page.title || page.url}`;
+    msgsEl.appendChild(d);
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+  }
+
+  refreshContext();
+
+  // Prompt refresh on navigation. The immediate pass updates the UI right
+  // away; the delayed pass re-extracts after SPA frameworks finish rendering
+  // the new route's content.
+  function onNavigated() {
+    const changed = page && location.href !== page.url;
+    refreshContext();
+    if (changed) noteContextSwitch();
+  }
+  browser.runtime.onMessage.addListener((m) => {
+    if (m?.type === "page:navigated") {
+      onNavigated();
+      setTimeout(refreshContext, 700);
+    }
+  });
 
   browser.storage.local.get(["openrouter_key", "panel_width"]).then((res) => {
     if (res.openrouter_key) apiKey = res.openrouter_key;
@@ -453,6 +485,13 @@
       $("keyrow").style.display = "";
       addMsg("err", null, "Add your OpenRouter API key first.");
       return;
+    }
+
+    // Backstop for missed navigation events: never send a question against a
+    // snapshot of a page the user is no longer on.
+    if (location.href !== page.url) {
+      refreshContext();
+      noteContextSwitch();
     }
 
     inputEl.value = "";
